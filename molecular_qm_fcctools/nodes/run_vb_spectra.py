@@ -356,7 +356,7 @@ async def clean_spectra_dataset(dataset:DataSet, **kwargs) -> SimstackResult:
     node_runner.result = dataset
     return node_runner.succeed()
 
-@node(parameters=Parameters(resource="local", queue="default", recompute_artifacts=True))
+@node(parameters=Parameters(resource="self", queue="default", recompute_artifacts=True))
 async def compute_spectra(dataset_selection: DataSetSelection, qm_input: QMInput,
                           excited_state_functional: FunctionalModel, excited_state_basis: BasisSetModel,
                           protocol_name: StringData, spc_low: FloatData, spc_high: FloatData,
