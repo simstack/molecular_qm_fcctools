@@ -5,13 +5,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from odmantic import Model
 from pydantic import model_validator
 
 from simstack.core.simstack_result import SimstackResult
 from simstack.core.node import node
 from simstack.core.node_runner import NodeRunner
-from simstack.models import simstack_model
+from simstack.models import Model, simstack_model
 from simstack.models.array_storage import ArrayStorage
 from simstack.models.file_list import FileListIO
 from simstack.models.files import FileStack

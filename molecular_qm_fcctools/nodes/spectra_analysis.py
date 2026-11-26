@@ -1,5 +1,5 @@
 import numpy as np
-from odmantic import ObjectId
+from simstack.models.document import ObjectId
 from scipy.integrate import trapezoid
 from typing import Optional
 import logging

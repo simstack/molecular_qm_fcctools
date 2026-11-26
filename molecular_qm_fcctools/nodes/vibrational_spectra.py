@@ -12,7 +12,6 @@ from simstack.core.simstack_result import SimstackResult
 from molecular_qm_gaussian import gaussian
 from molecular_qm_models import Molecule, QMResult
 from molecular_qm_models.qm_input import QMInput
-from simstack.core.context import context
 from simstack.core.definitions import TaskStatus
 from simstack.core.node import node
 
@@ -414,5 +413,4 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
         for key, file_path in files_dict.items():
             if os.path.exists(file_path):
                 file_stack = FileStack.from_local_file(file_path, in_memory=False, is_hashable=True, secure_source=True)
-                await context.db.save(file_stack)  # Save the file stack to the database
                 node_runner.info_files.append(file_stack)

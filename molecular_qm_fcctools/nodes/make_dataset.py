@@ -29,8 +29,6 @@ async def make_dataset(**kwargs) -> SimstackResult:
     """
     node_runner: NodeRunner | None = kwargs.get('node_runner', None)
     dataset = None
-    #dataset = await context.db.find_one(DataSet, DataSet.field_name == "PhotoChemCad Spectra")
-    #dataset.clear()
 
     if dataset:
         spectra_section = dataset["spectra"]
@@ -49,9 +47,11 @@ async def make_dataset(**kwargs) -> SimstackResult:
             "high_spc_threshold": 1.0,
         })
 
-        old_datasets = await context.db.engine.find(DataSetTuple, DataSetTuple.field_name == "spectra3")
-        for dataset in old_datasets:
-            await context.db.delete(dataset)
+        old_datasets = await context.server.values.query_records(
+            DataSetTuple, "by_field_name", field_name="spectra3"
+        )
+        if old_datasets:
+            await context.server.values.archive_records(old_datasets)
 
         dataset = DataSetTuple(field_name="PhotoChemCad Spectra", metadata=meta_data)
         spectra_section = DataSetTupleSection()
@@ -99,8 +99,8 @@ async def make_dataset(**kwargs) -> SimstackResult:
             logger.info(f"Skipping existing: {molecule_name.value} in solvent: {solvent_string}")
             continue
 
-        name = await context.db.save(molecule_name)
-        solvent = await context.db.save(solvent)
+        name = await context.server.values.publish_value(molecule_name)
+        solvent = await context.server.values.publish_value(solvent)
 
         try:
             molecule = smiles_to_molecule(smile_string)
@@ -120,34 +120,34 @@ async def make_dataset(**kwargs) -> SimstackResult:
         except:
             node_runner.warning(f"Missing formula for {molecule_name.value}")
             molecule.formula = molecule_name.value
-        molecule = await context.db.save(molecule)
+        molecule = await context.server.values.publish_value(molecule)
 
         experimental_data = np.loadtxt(txt_file, skiprows=1)
         experimental_data = experimental_data[:, [0, 1]].T
         experimental_spectrum = ArrayStorage(name="experimental_spectrum")
         experimental_spectrum.set_array(experimental_data)
-        experimental_spectrum = await context.db.save(experimental_spectrum)
+        experimental_spectrum = await context.server.values.publish_value(experimental_spectrum)
 
         started_flag = BooleanData(field_name="started", value=False)
-        started_flag = await context.db.save(started_flag)
+        started_flag = await context.server.values.publish_value(started_flag)
         success_flag = BooleanData(field_name="success", value=False)
-        success_flag = await context.db.save(success_flag)
+        success_flag = await context.server.values.publish_value(success_flag)
         spectra_section.append((started_flag, success_flag, molecule_name,solvent, molecule, experimental_spectrum))
         ranges = process_experimental_spectrum(experimental_data, task_id=node_runner.task_id)
 
         freq_low_eV = FloatData(field_name="freq_low_eV", value=ranges["freq_low_eV"])
         freq_high_eV = FloatData(field_name="freq_high_eV", value=ranges["freq_high_eV"])
-        freq_low_eV = await context.db.save(freq_low_eV)
-        freq_high_eV = await context.db.save(freq_high_eV)
+        freq_low_eV = await context.server.values.publish_value(freq_low_eV)
+        freq_high_eV = await context.server.values.publish_value(freq_high_eV)
 
         wavelength_low_nm = FloatData(field_name="wavelength_low_nm", value=ranges["wavelength_low"])
         wavelength_high_nm = FloatData(field_name="wavelength_high_nm", value=ranges["wavelength_high"])
-        wavelength_low_nm = await context.db.save(wavelength_low_nm)
-        wavelength_high_nm = await context.db.save(wavelength_high_nm)
+        wavelength_low_nm = await context.server.values.publish_value(wavelength_low_nm)
+        wavelength_high_nm = await context.server.values.publish_value(wavelength_high_nm)
 
         range_section.append((name, freq_low_eV, freq_high_eV, wavelength_low_nm, wavelength_high_nm))
 
-    await context.db.save(dataset)
+    await context.server.values.publish_value(dataset)
     node_runner.dataset = dataset
     return node_runner.succeed()
 

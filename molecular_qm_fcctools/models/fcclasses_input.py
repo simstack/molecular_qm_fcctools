@@ -5,10 +5,9 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from odmantic import Model
 from pydantic import model_validator
 
-from simstack.models import simstack_model
+from simstack.models import Model, simstack_model
 from simstack.models.file_list import FileListIO
 from simstack.util.ui_tools import ui_hide_fields
 

@@ -6,7 +6,7 @@ import types
 from typing import Any
 
 from numpy import ndarray
-from odmantic import ObjectId
+from simstack.models.document import ObjectId
 
 from molecular_qm_models import Molecule
 from molecular_qm_util import compute_iupac_name, smiles_to_molecule
@@ -299,12 +299,10 @@ async def compute_uv_vis_template(molecule:Molecule, experimental_spectrum: Arra
 
 async def compute_spectra_job() -> SimstackResult:
     dataset_id = ObjectId("697a4dcb2cc829b79de6a174")
-    dataset = await context.db.find_one(DataSet, DataSet.id == dataset_id)
-
     dataset_selection = DataSetSelection(field_name="hand-selected",
                                          dataset_id=dataset_id,
                                          dataset_selection_fields = [DataSetTupleSelectionField(section_name="spectra", indices=[0])])
-    await context.db.save(dataset_selection)
+    await context.server.values.publish_value(dataset_selection)
 
 
     water = Molecule.from_sites(
@@ -350,9 +348,9 @@ async def clean_spectra_dataset(dataset:DataSet, **kwargs) -> SimstackResult:
     for row in spectra_section:
         row_label, started_flag, success_flag, molecule_name, solvent, molecule, experimental_spectrum = row
         started_flag.real_value = False
-        await context.db.save(started_flag)
+        await context.server.values.publish_value(started_flag)
         success_flag.real_value = False
-        await context.db.save(success_flag)
+        await context.server.values.publish_value(success_flag)
 
 
     node_runner.result = dataset
@@ -426,7 +424,7 @@ async def compute_spectra(dataset_selection: DataSetSelection, qm_input: QMInput
                     raise ValueError(
                         f"molecule.formula is missing and could not be computed for {molecule_name.real_value}"
                     )
-                await context.db.save(molecule)
+                await context.server.values.publish_value(molecule)
             node_runner.info(f"processing: {molecule_name.real_value} molecule.formula is {molecule.formula}")
             # Skip if already completed successfully
             if success_flag.real_value:
@@ -435,9 +433,9 @@ async def compute_spectra(dataset_selection: DataSetSelection, qm_input: QMInput
 
             # Mark as started
             started_flag.real_value = True
-            await context.db.save(started_flag)
+            await context.server.values.publish_value(started_flag)
             success_flag.real_value = False
-            await context.db.save(success_flag)
+            await context.server.values.publish_value(success_flag)
 
             # Create task for computing spectrum
             # kwargs['parameters'] = Parameters(resource="justus",queue="slurm-queue", recompute_artifacts=True)
@@ -481,10 +479,10 @@ async def compute_spectra(dataset_selection: DataSetSelection, qm_input: QMInput
                     node_runner.info(f"Task for {row_label.real_value} {qm_input.molecule.formula} completed successfully")
                     success_flag.real_value = True
                     job_id = StringData(field_name="task_id", value=str(result.job_id))
-                    await context.db.save(job_id)
+                    await context.server.values.publish_value(job_id)
                     result_section.append((row_label, result.all_spectra, result.deviation , job_id))
 
-                await context.db.save(success_flag)
+                await context.server.values.publish_value(success_flag)
             if one_job_failed:
                 return node_runner.fail("One or more tasks failed")
         return node_runner.succeed()

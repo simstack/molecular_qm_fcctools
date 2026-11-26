@@ -9,12 +9,12 @@ from molecular_qm_fcctools.nodes.analyze_spectra import (
 )
 from simstack.core.context import context
 from simstack.core.definitions import TaskStatus
-from simstack.core.node import node_from_database
 from simstack.models import DataSet, DataSetMetadata, DataSetSection, BooleanData, StringData
 import logging
 logger = logging.getLogger("SpectraDataset")
 
 async def fix_spectra_dataset():
+    from simstack.core.node import node_from_database
     await context.initialize()
     completed_entries = await get_completed_compute_uv_vis_entries()
 

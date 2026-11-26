@@ -5,10 +5,9 @@ from typing import Any
 import numpy as np
 from scipy.signal import find_peaks
 
-from odmantic import ObjectId
+from simstack.models.document import ObjectId
 from simstack.core.context import context
 from simstack.core.definitions import TaskStatus
-from simstack.core.node import node_from_database
 
 from simstack.models import ModelMapping, NodeRegistry, DataSetMetadata, DataSet, DataSetSection, StringData, FloatData
 from simstack.models.charts_artifact import ChartArtifactModel, AGChartTitleConfig, AGLineSeriesConfig, \
@@ -363,6 +362,7 @@ async def plot_spectra(formula: str, theory_spectrum: np.ndarray, exp_spectrum: 
     data_section.append((formula_data, rmsd_chart, raw_chart, sv1, sv2, shifted_charts[0], shifted_charts[1]))
 
 async def analyze_spectra():
+    from simstack.core.node import node_from_database
     await context.initialize()
 
     meta_data = DataSetMetadata(field_name="spectra-analysis", data = {
