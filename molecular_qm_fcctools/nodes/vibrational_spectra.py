@@ -14,17 +14,20 @@ from molecular_qm_models import Molecule, QMResult
 from molecular_qm_models.qm_input import QMInput
 from simstack.core.context import context
 from simstack.core.definitions import TaskStatus
-from simstack.core.node import node
+from simstack.core.node import compute_arg_hash, node
+from simstack.core.task_id import get_task_id
 
 from molecular_qm_fcctools.nodes.fcc import fcc_dipole, fcc_make_plot, fcc_state
 from molecular_qm_fcctools.nodes.fc_classes import FC_ClassesInput, fc_classes
 
 from simstack.models import ArrayList, BooleanData, IntData, StringData, FloatData
+from simstack.models.array_storage import ArrayStorage
 
 import logging
 from simstack.models.files import FileStack
 from simstack.models.file_list import FileListIO
 from simstack.models.charts_artifact import create_simple_line_chart
+from simstack.models.node_registry import NodeRegistry
 
 logger = logging.getLogger("vb_spectra")
 
@@ -231,6 +234,117 @@ def _gaussian_fchk(qm_result, task_id):
     return fchk_file
 
 
+def _molecule_for_retry(molecule, retry_level):
+    molecule = Molecule.model_validate(molecule.model_dump(exclude={"id"}))
+    molecule.properties.pop("retry_level", None)
+    if retry_level is not None:
+        molecule.properties["retry_level"] = retry_level
+    return molecule
+
+
+def _qm_input_for_retry(qm_input, retry_level):
+    molecule = _molecule_for_retry(qm_input.molecule, retry_level)
+    input_data = dict(qm_input.__dict__)
+    input_data.pop("id", None)
+    input_data["molecule"] = molecule
+    fields_set = set(qm_input.model_fields_set)
+    fields_set.discard("id")
+    fields_set.add("molecule")
+    return QMInput.model_construct(_fields_set=fields_set, **input_data)
+
+
+async def _gaussian_registry_entries(qm_input):
+    arg_hash = compute_arg_hash([qm_input])
+    return await context.db.find(
+        NodeRegistry,
+        (NodeRegistry.name == "gaussian") & (NodeRegistry.arg_hash == arg_hash),
+    )
+
+
+def _validate_gaussian_output(qm_result, output_kind):
+    if output_kind == "ground_state":
+        if qm_result.final_structure is None:
+            raise ValueError("gaussian ground-state result has no final_structure")
+        if qm_result.files.find(r"gaussian\.fchk$") is None:
+            raise ValueError("gaussian ground-state result has no gaussian.fchk")
+    elif output_kind == "excited_states":
+        if qm_result.excited_states is None or not qm_result.excited_states.row:
+            raise ValueError("gaussian result has no excited states")
+    elif output_kind == "fchk" and qm_result.files.find(r"gaussian\.fchk$") is None:
+        raise ValueError("gaussian result has no gaussian.fchk")
+
+
+async def _invoke_gaussian(qm_input, gaussian_kwargs, output_kind, force_rerun=False):
+    call_kwargs = dict(gaussian_kwargs)
+    call_kwargs.pop("force_rerun", None)
+    call_kwargs.pop("parameters", None)
+    call_kwargs["parent_id"] = get_task_id()
+    if force_rerun:
+        call_kwargs["force_rerun"] = True
+
+    result = _as_qm_result(await gaussian(qm_input, **call_kwargs))
+    _validate_gaussian_output(result, output_kind)
+    return result
+
+
+async def _run_gaussian_with_retry(
+    qm_input, gaussian_kwargs, retry_level, output_kind, node_runner
+):
+    current_input = _qm_input_for_retry(qm_input, retry_level)
+
+    if retry_level == 0:
+        unmarked_input = _qm_input_for_retry(qm_input, None)
+        legacy_entries = await _gaussian_registry_entries(unmarked_input)
+        if not any(entry.status == TaskStatus.FAILED for entry in legacy_entries):
+            try:
+                return await _invoke_gaussian(
+                    unmarked_input, gaussian_kwargs, output_kind
+                )
+            except Exception as exc:
+                node_runner.info(
+                    f"unmarked Gaussian calculation failed; trying retry_level=0: {exc}"
+                )
+    else:
+        previous_input = _qm_input_for_retry(qm_input, retry_level - 1)
+        previous_entries = await _gaussian_registry_entries(previous_input)
+        if any(entry.status == TaskStatus.COMPLETED for entry in previous_entries):
+            try:
+                return await _invoke_gaussian(
+                    previous_input, gaussian_kwargs, output_kind
+                )
+            except Exception as exc:
+                node_runner.info(
+                    f"cached retry_level={retry_level - 1} Gaussian result is unusable; "
+                    f"trying retry_level={retry_level}: {exc}"
+                )
+
+    current_entries = await _gaussian_registry_entries(current_input)
+    has_completed = any(
+        entry.status == TaskStatus.COMPLETED for entry in current_entries
+    )
+    should_force_rerun = any(
+        entry.status == TaskStatus.FAILED for entry in current_entries
+    )
+    if has_completed:
+        try:
+            return await _invoke_gaussian(
+                current_input, gaussian_kwargs, output_kind
+            )
+        except Exception as exc:
+            node_runner.info(
+                f"cached retry_level={retry_level} Gaussian result is unusable; "
+                f"rerunning it: {exc}"
+            )
+            should_force_rerun = True
+
+    return await _invoke_gaussian(
+        current_input,
+        gaussian_kwargs,
+        output_kind,
+        force_rerun=should_force_rerun,
+    )
+
+
 @node
 async def vb_spectra(qm_input: QMInput, excited_state_functional_input: FunctionalModel,
                      excited_state_basis_input: BasisSetModel,
@@ -257,13 +371,22 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
         SimstackResult: the result of the calculation.
 
     SimstackResult:
-        all_spectra (ArrayList): a list of spectra for each state.
+        all_spectra (ArrayStorage): the aggregated vibronic spectrum.
+        excited_state_gaussian_result (QMResult): the initial excited-state scan result.
 
     Called Nodes: gaussian, fcc_state, fcc_dipole, fc_classes
     """
     node_runner = kwargs.get('node_runner', None)
     task_id = kwargs.get("task_id", None)
+    child_kwargs = {
+        key: value
+        for key, value in kwargs.items()
+        if key not in {"force_rerun", "parameters"}
+    }
     try:
+        retry_level = qm_input.molecule.properties.get("retry_level", 0)
+        if not isinstance(retry_level, int) or isinstance(retry_level, bool) or retry_level < 0:
+            raise ValueError("molecule.properties.retry_level must be a non-negative integer")
         if not qm_input.molecule.formula:
             qm_input.molecule.make_formula()
         if not qm_input.molecule.formula:
@@ -282,15 +405,21 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
         del input_data['id']
         ground_state_input = QMInput(**input_data)
         ground_state_input.states = 0
-        gaussian_kwargs = copy.deepcopy(kwargs)
+        gaussian_kwargs = copy.deepcopy(child_kwargs)
         gaussian_kwargs["custom_name"] = "ground_state." + qm_input.molecule.formula
-        optimization_result = _as_qm_result(await gaussian(ground_state_input, **gaussian_kwargs))
+        optimization_result = await _run_gaussian_with_retry(
+            ground_state_input,
+            gaussian_kwargs,
+            retry_level,
+            "ground_state",
+            node_runner,
+        )
         if optimization_result.final_structure is None:
             raise ValueError("gaussian ground-state result has no final_structure")
 
         optimized_geometry = Molecule.from_molecule(optimization_result.final_structure)
         fchk_file = _gaussian_fchk(optimization_result, task_id)
-        ground_state_fcc_file = fcc_state(fchk_file, IntData(value=0), **kwargs)
+        ground_state_fcc_file = fcc_state(fchk_file, IntData(value=0), **child_kwargs)
 
         node_runner.info(f"ground_state_fcc_file: {str(ground_state_fcc_file)}")
 
@@ -308,8 +437,12 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
 
         node_runner.log(f"starting excited state calculation for {excited_state_input.states} states")
         gaussian_kwargs["custom_name"] = "excited_state_scan." + qm_input.molecule.formula
-        excited_state_gaussian_result = _as_qm_result(
-            await gaussian(excited_state_input, **gaussian_kwargs)
+        excited_state_gaussian_result = await _run_gaussian_with_retry(
+            excited_state_input,
+            gaussian_kwargs,
+            retry_level,
+            "excited_states",
+            node_runner,
         )
 
         node_runner.excited_state_gaussian_result = excited_state_gaussian_result
@@ -336,12 +469,16 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
 
             state_number = IntData(value=focus_state)
             gaussian_kwargs["custom_name"] = "excited_state_scan." + qm_input.molecule.formula + f".state_{focus_state}"
-            excited_state_gaussian_result = _as_qm_result(
-                await gaussian(excited_state_input, **gaussian_kwargs)
+            excited_state_gaussian_result = await _run_gaussian_with_retry(
+                excited_state_input,
+                gaussian_kwargs,
+                retry_level,
+                "fchk",
+                node_runner,
             )
             fchk_file = _gaussian_fchk(excited_state_gaussian_result, task_id)
-            excited_state_fcc_file = fcc_state(fchk_file, state_number, **kwargs)
-            excited_state_dipole_file = fcc_dipole(fchk_file, state_number, **kwargs)
+            excited_state_fcc_file = fcc_state(fchk_file, state_number, **child_kwargs)
+            excited_state_dipole_file = fcc_dipole(fchk_file, state_number, **child_kwargs)
 
             input_list = FileListIO()
             input_list.file_list.append(ground_state_fcc_file)
@@ -360,7 +497,7 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
                 fc_classes_copy.file_list_io = input_list
                 fc_classes_copy.state_number = focus_state
 
-                fc_classes_result = fc_classes(fc_classes_copy, **kwargs)
+                fc_classes_result = fc_classes(fc_classes_copy, **child_kwargs)
                 if not isinstance(fc_classes_result, SimstackResult) or fc_classes_result.status != TaskStatus.COMPLETED:
                     return node_runner.fail(f"unexpected result in fc_classes {fc_classes_result} [{type(fc_classes_result)}]")
                 spectra_arrays.append(fc_classes_result.int_td_spectrum)
@@ -371,7 +508,7 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
                 reference_energy_model = FloatData(value=excited_states_energy[focus_state - 1])
                 iterative_refinement_result = iterative_refinement(fc_classes_input=fc_classes_input,
                                                                    name=StringData(field_name="molecule_name",value=qm_input.molecule.formula),
-                                                                   reference_energy_model=reference_energy_model, **kwargs)
+                                                                   reference_energy_model=reference_energy_model, **child_kwargs)
                 if (
                     not isinstance(iterative_refinement_result, SimstackResult)
                     or iterative_refinement_result.status != TaskStatus.COMPLETED
@@ -394,7 +531,7 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
 
         node_runner.log(f"finished processing {max_target_states} excited states")
         node_runner.log(f"making plots")
-        spectra_plot_result = fcc_make_plot(spectra_arrays, **kwargs)
+        spectra_plot_result = fcc_make_plot(spectra_arrays, **child_kwargs)
 
         if not isinstance(spectra_plot_result, SimstackResult):
             raise RuntimeError("task_id: {task:id} result in fcc_make_plot {spectra_plot_result} [{type(spectra_plot_result)}]")
