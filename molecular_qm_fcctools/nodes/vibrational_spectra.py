@@ -5,6 +5,7 @@ import traceback
 from typing import Tuple
 
 import numpy as np
+from odmantic import ObjectId
 
 from molecular_qm_models.basis_set import BasisSetModel
 from molecular_qm_models.density_functional import FunctionalModel
@@ -244,13 +245,10 @@ def _molecule_for_retry(molecule, retry_level):
 
 def _qm_input_for_retry(qm_input, retry_level):
     molecule = _molecule_for_retry(qm_input.molecule, retry_level)
-    input_data = dict(qm_input.__dict__)
-    input_data.pop("id", None)
-    input_data["molecule"] = molecule
-    fields_set = set(qm_input.model_fields_set)
-    fields_set.discard("id")
-    fields_set.add("molecule")
-    return QMInput.model_construct(_fields_set=fields_set, **input_data)
+    return qm_input.model_copy(
+        update={"id": ObjectId(), "molecule": molecule},
+        deep=True,
+    )
 
 
 async def _gaussian_registry_entries(qm_input):
