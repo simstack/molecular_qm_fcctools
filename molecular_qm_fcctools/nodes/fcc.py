@@ -47,6 +47,23 @@ def _copy_to_cwd_if_needed(node_runner: NodeRunner, local_file: Path) -> Path | 
     return dst
 
 
+def _require_spectra(spectra_list):
+    if len(spectra_list) == 0:
+        raise ValueError("cannot aggregate spectra: no state spectra were produced")
+
+
+def _validate_aggregated_spectrum(array):
+    import numpy as np
+
+    spectrum = np.asarray(array)
+    if spectrum.ndim != 2 or spectrum.shape[0] != 2 or spectrum.shape[1] < 2:
+        raise ValueError(
+            "fcc_make_plot returned an unusable aggregate; expected x and y rows "
+            "with at least two points"
+        )
+    return spectrum
+
+
 @node
 def fcc_state(file_stack: FileStack, state_number: IntData, **kwargs) -> SimstackResult:
     """
@@ -195,6 +212,7 @@ def fcc_make_plot(spectra_list: ArrayList, **kwargs) -> SimstackResult:
         import numpy as np
         from scipy import interpolate
         do_average = False
+        _require_spectra(spectra_list)
 
         xs = []
         ys = []
@@ -223,6 +241,8 @@ def fcc_make_plot(spectra_list: ArrayList, **kwargs) -> SimstackResult:
 
         # Get new common grid (x)
         xnew = np.arange(xmin, xmax, dx)
+        if xnew.size < 2:
+            raise ValueError("cannot aggregate spectra: common x grid has fewer than two points")
         ynew = np.zeros(len(xnew))
 
         # Now sum all data over such grid after interpolation

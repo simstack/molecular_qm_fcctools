@@ -148,7 +148,7 @@ def test_vb_spectra_p2_uses_molecule_formula_for_iterative_refinement_name():
 
 def test_vb_spectra_p3_uses_fixed_spectrum_window():
     src = getsource(vs.vb_spectra)
-    assert 'protocol_name.value == "P3"' in src
+    assert 'protocol_name_value in ("P1", "P3")' in src
     assert "fc_classes_copy.spcmin = spc_low.value" in src
     assert "fc_classes_copy.spcmax = spc_high.value" in src
 

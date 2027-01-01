@@ -87,7 +87,18 @@ def vb_spectra_plots(argument: ArtifactArguments):
     :return: ArtifactModel with the plot data.
     """
     try:
-        data_array = argument.result.all_spectra.get_array()
+        data_array = np.asarray(argument.result.all_spectra.get_array())
+        if (
+            data_array.ndim != 2
+            or data_array.shape[0] != 2
+            or data_array.shape[1] < 2
+        ):
+            logger.warning(
+                "Skipping spectrum plot artifact for task_id: %s; "
+                "stored spectrum is empty or unusable",
+                argument.task_id,
+            )
+            return []
         wavelengths = spectrum_x_to_nm(data_array[0])
         intensities = data_array[1]
         artifact = spectrum_plot_artifact("full_spectrum", wavelengths, intensities)

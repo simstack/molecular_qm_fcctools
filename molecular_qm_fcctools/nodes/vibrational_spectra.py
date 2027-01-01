@@ -18,7 +18,12 @@ from simstack.core.definitions import TaskStatus
 from simstack.core.node import compute_arg_hash, node
 from simstack.core.task_id import get_task_id
 
-from molecular_qm_fcctools.nodes.fcc import fcc_dipole, fcc_make_plot, fcc_state
+from molecular_qm_fcctools.nodes.fcc import (
+    _validate_aggregated_spectrum,
+    fcc_dipole,
+    fcc_make_plot,
+    fcc_state,
+)
 from molecular_qm_fcctools.nodes.fc_classes import FC_ClassesInput, fc_classes
 
 from simstack.models import ArrayList, BooleanData, IntData, StringData, FloatData
@@ -272,6 +277,51 @@ def _validate_gaussian_output(qm_result, output_kind):
         raise ValueError("gaussian result has no gaussian.fchk")
 
 
+def _protocol_cutoff(protocol_name, spc_high, fc_classes_spcmax):
+    protocol_name = protocol_name.strip().upper()
+    if protocol_name not in {"P1", "P2", "P3"}:
+        raise ValueError(
+            f"Unknown spectrum protocol {protocol_name!r}; expected P1, P2, or P3"
+        )
+    return protocol_name, spc_high if protocol_name == "P3" else fc_classes_spcmax
+
+
+def _select_focus_states(excited_state_rows, energy_cutoff, protocol_name):
+    energies = [float(row["energy_ev"]) for row in excited_state_rows]
+    states_to_calculate = max(
+        (
+            index + 1
+            for index, energy in enumerate(energies)
+            if energy < energy_cutoff
+        ),
+        default=0,
+    )
+    if states_to_calculate == 0:
+        if energies:
+            scan_summary = f"lowest scanned state is {min(energies):g} eV"
+        else:
+            scan_summary = "the excited-state scan returned no states"
+        raise ValueError(
+            f"No excited states qualify for protocol {protocol_name} below the "
+            f"strict {energy_cutoff:g} eV cutoff; {scan_summary}"
+        )
+
+    focus_states = tuple(range(1, min(states_to_calculate, 5) + 1))
+    return energies, states_to_calculate, focus_states
+
+
+def _require_selected_spectra(spectra_arrays, protocol_name, focus_states):
+    if len(spectra_arrays) == 0:
+        if protocol_name == "P2":
+            detail = "iterative refinement produced no converged spectra"
+        else:
+            detail = "no state spectra were produced"
+        raise ValueError(
+            f"Protocol {protocol_name} selected focus states {list(focus_states)}, "
+            f"but {detail}"
+        )
+
+
 async def _invoke_gaussian(qm_input, gaussian_kwargs, output_kind, force_rerun=False):
     call_kwargs = dict(gaussian_kwargs)
     call_kwargs.pop("force_rerun", None)
@@ -389,11 +439,16 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
         retry_level = qm_input.molecule.properties.get("retry_level", 0)
         if not isinstance(retry_level, int) or isinstance(retry_level, bool) or retry_level < 0:
             raise ValueError("molecule.properties.retry_level must be a non-negative integer")
+        protocol_name_value, max_exp = _protocol_cutoff(
+            protocol_name.value,
+            spc_high.value,
+            fc_classes_input.spcmax,
+        )
         if not qm_input.molecule.formula:
             qm_input.molecule.make_formula()
         if not qm_input.molecule.formula:
             raise ValueError("molecule.formula is missing and could not be computed")
-        node_runner.custom_name = protocol_name.value + "." + qm_input.molecule.formula
+        node_runner.custom_name = protocol_name_value + "." + qm_input.molecule.formula
         excited_state_functional = excited_state_functional_input.functional
         excited_state_basis = excited_state_basis_input.basis_set
 
@@ -449,20 +504,19 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
 
         node_runner.excited_state_gaussian_result = excited_state_gaussian_result
         excited_states_table = excited_state_gaussian_result.excited_states
-        excited_states_energy = []
-        states_to_calculate = 0
-        max_exp = spc_high.value if protocol_name.value == "P3" else fc_classes_input.spcmax
         node_runner.log(f"Bound on excited states: {max_exp}")
         for index, row in enumerate(excited_states_table.row):
             node_runner.log(f"      excited state {index}: {row['energy_ev']} eV {row['energy_nm']} nm")
-            excited_states_energy.append(row['energy_ev'])
-            if row['energy_ev'] < max_exp:
-                states_to_calculate = index + 1
+
+        excited_states_energy, states_to_calculate, focus_states = _select_focus_states(
+            excited_states_table.row,
+            max_exp,
+            protocol_name_value,
+        )
 
         node_runner.log(f"states_to_calculate: {states_to_calculate} with threshold {max_exp} eV")
         spectra_arrays = ArrayList()
-        max_target_states = min(states_to_calculate + 1, 6)
-        for focus_state in range(1, max_target_states):
+        for focus_state in focus_states:
             node_runner.log(f"starting excited state calculation for focus state {focus_state}")
 
             excited_state_data["states"] = focus_state + 2
@@ -487,9 +541,9 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
             input_list.file_list.append(excited_state_fcc_file)
             input_list.file_list.append(excited_state_dipole_file)
 
-            if protocol_name.value in ("P1", "P3"):
+            if protocol_name_value in ("P1", "P3"):
                 fc_classes_copy = FC_ClassesInput(**fc_classes_input.model_dump(exclude={"id"}))
-                if protocol_name.value == "P1":
+                if protocol_name_value == "P1":
                     fc_classes_copy.spcmin = max(excited_states_energy[focus_state - 1] - spc_low.value, 0.0)
                     fc_classes_copy.spcmax = excited_states_energy[focus_state - 1] + spc_high.value
                 else:
@@ -504,7 +558,7 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
                     return node_runner.fail(f"unexpected result in fc_classes {fc_classes_result} [{type(fc_classes_result)}]")
                 spectra_arrays.append(fc_classes_result.int_td_spectrum)
 
-            elif protocol_name.value == "P2":
+            elif protocol_name_value == "P2":
                 fc_classes_input.file_list_io = input_list
                 fc_classes_input.state_number = focus_state
                 reference_energy_model = FloatData(value=excited_states_energy[focus_state - 1])
@@ -531,12 +585,20 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
                 else:
                     node_runner.log(f"iterative_refinement failed for focus state {focus_state}")
 
-        node_runner.log(f"finished processing {max_target_states} excited states")
+        node_runner.log(f"finished processing {len(focus_states)} excited states")
         node_runner.log(f"making plots")
+        _require_selected_spectra(spectra_arrays, protocol_name_value, focus_states)
         spectra_plot_result = fcc_make_plot(spectra_arrays, **child_kwargs)
 
-        if not isinstance(spectra_plot_result, SimstackResult):
+        if (
+            not isinstance(spectra_plot_result, SimstackResult)
+            or spectra_plot_result.status != TaskStatus.COMPLETED
+        ):
             raise RuntimeError("task_id: {task:id} result in fcc_make_plot {spectra_plot_result} [{type(spectra_plot_result)}]")
+        try:
+            _validate_aggregated_spectrum(spectra_plot_result.all_spectra.get_array())
+        except Exception as exc:
+            return node_runner.fail(f"fcc_make_plot returned an unusable spectrum: {exc}")
         node_runner.all_spectra = spectra_plot_result.all_spectra
         return node_runner.succeed()
 
