@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.6.28 (2026-12-31)
+
+### Bug Fixes
+
+- Preserve ODMantic save state for retry inputs
+  ([`70e3c7f`](https://github.com/simstack/molecular_qm_fcctools/commit/70e3c7f34ffb1fdf9c5c13b1212350ce88d7d25a))
+
+### Chores
+
+- Update repository file
+  ([`92e2178`](https://github.com/simstack/molecular_qm_fcctools/commit/92e2178b58f022d94789e4038888cf7535ff0b11))
+
+
 ## v0.6.27 (2026-11-25)
 
 ### Bug Fixes
