@@ -293,7 +293,7 @@ async def _run_gaussian_with_retry(
     if retry_level == 0:
         unmarked_input = _qm_input_for_retry(qm_input, None)
         legacy_entries = await _gaussian_registry_entries(unmarked_input)
-        if not any(entry.status == TaskStatus.FAILED for entry in legacy_entries):
+        if any(entry.status == TaskStatus.COMPLETED for entry in legacy_entries):
             try:
                 return await _invoke_gaussian(
                     unmarked_input, gaussian_kwargs, output_kind
