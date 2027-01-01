@@ -6,6 +6,7 @@ vb_spectra crashed with NameError on fcc_state / FileStack.
 
 from inspect import getsource
 import importlib
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +31,78 @@ def test_vb_spectra_defines_nested_node_helpers():
         assert hasattr(vs, name), name
     assert "formchk_checkpoint" not in getsource(vs)
     assert "gaussian.fchk" in getsource(vs._gaussian_fchk)
+
+
+def _metadata_test_child():
+    pass
+
+
+@pytest.mark.asyncio
+async def test_called_node_builder_resolves_gaussian_and_nested_vb_spectra(
+    monkeypatch, tmp_path
+):
+    from simstack.tables import node_children
+
+    vb_mapping = "molecular_qm_fcctools.nodes.vibrational_spectra.vb_spectra"
+    wrapper_mapping = "spectra.batch_vb_spectra.run_selected_vb_spectra"
+    child_mappings = {
+        "gaussian": "molecular_qm_gaussian.nodes.gaussian.gaussian",
+        "fcc_state": "molecular_qm_fcctools.nodes.fcc.fcc_state",
+        "fcc_dipole": "molecular_qm_fcctools.nodes.fcc.fcc_dipole",
+        "fc_classes": "molecular_qm_fcctools.nodes.fc_classes.fc_classes",
+        "fcc_make_plot": "molecular_qm_fcctools.nodes.fcc.fcc_make_plot",
+        "iterative_refinement": (
+            "molecular_qm_fcctools.nodes.vibrational_spectra.iterative_refinement"
+        ),
+    }
+    node_models = [
+        SimpleNamespace(
+            id=mapping,
+            name=name,
+            function_mapping=mapping,
+            called_nodes=[],
+            description="",
+            input_mappings=[],
+            result_mappings=[],
+        )
+        for name, mapping in [
+            ("vb_spectra", vb_mapping),
+            ("run_selected_vb_spectra", wrapper_mapping),
+            *child_mappings.items(),
+        ]
+    ]
+    updates = {}
+
+    class FakeCollection:
+        async def update_one(self, query, update):
+            updates[query["_id"]] = update["$set"]["called_nodes"]
+
+    class FakeDatabase:
+        async def find(self, _model):
+            return node_models
+
+        def get_collection(self, _model):
+            return FakeCollection()
+
+    async def import_function(function_mapping, _database):
+        if function_mapping == vb_mapping:
+            return vs.vb_spectra
+        if function_mapping == wrapper_mapping:
+            from spectra.batch_vb_spectra import run_selected_vb_spectra
+
+            return run_selected_vb_spectra
+        return _metadata_test_child
+
+    monkeypatch.setattr(node_children, "import_function", import_function)
+    monkeypatch.chdir(tmp_path)
+
+    await node_children.update_node_children(FakeDatabase(), "")
+
+    assert child_mappings["gaussian"] in updates[vb_mapping]
+    assert child_mappings["fcc_state"] in updates[vb_mapping]
+    assert child_mappings["fcc_dipole"] in updates[vb_mapping]
+    assert child_mappings["fc_classes"] in updates[vb_mapping]
+    assert vb_mapping in updates[wrapper_mapping]
 
 
 def test_fcc_helpers_reject_binary_chk():

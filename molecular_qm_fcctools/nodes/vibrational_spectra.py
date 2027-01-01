@@ -372,7 +372,11 @@ async def vb_spectra(qm_input: QMInput, excited_state_functional_input: Function
         all_spectra (ArrayStorage): the aggregated vibronic spectrum.
         excited_state_gaussian_result (QMResult): the initial excited-state scan result.
 
-    Called Nodes: gaussian, fcc_state, fcc_dipole, fc_classes
+    Called Nodes:
+        - gaussian
+        - fcc_state
+        - fcc_dipole
+        - fc_classes
     """
     node_runner = kwargs.get('node_runner', None)
     task_id = kwargs.get("task_id", None)
