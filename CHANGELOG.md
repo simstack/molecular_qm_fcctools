@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.6.29 (2027-01-01)
+
+### Bug Fixes
+
+- Only reuse completed legacy Gaussian tasks
+  ([`c7feb7c`](https://github.com/simstack/molecular_qm_fcctools/commit/c7feb7c8193fc141c1de296cf692eb1ab9118506))
+
+
 ## v0.6.28 (2026-12-31)
 
 ### Bug Fixes
