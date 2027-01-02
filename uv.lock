@@ -108,7 +108,7 @@ requires-dist = [
 
 [[package]]
 name = "molecular-qm-gaussian"
-version = "0.1.0.dev1"
+version = "0.1.0.dev2"
 source = { git = "https://github.com/simstack/molecular_qm_gaussian.git?rev=3cf214be9ba9a4466415936c54b9a2408b201745#3cf214be9ba9a4466415936c54b9a2408b201745" }
 dependencies = [
     { name = "molecular-qm-models" },
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "molecular-qm-util"
-version = "0.5.4.dev1+gee54a8f1d"
+version = "0.5.4.dev2+g3afa30d9a"
 source = { git = "https://github.com/simstack/molecular_qm_util.git?rev=3afa30d9a9270fba4fdefba9dfd028c276c2f0a3#3afa30d9a9270fba4fdefba9dfd028c276c2f0a3" }
 dependencies = [
     { name = "beautifulsoup4" },
