@@ -40,16 +40,16 @@ local_scheme = "no-local-version"
 allow-direct-references = true
 
 [tool.uv.sources]
-molecular_qm_models = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_models.git", rev = "1586ac903c461aa8ee7bba4e73a732a587da3dda" }
-molecular_qm_util = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_util.git", rev = "ee54a8f1db7d03217635873c94bd22b48319c912" }
-molecular_qm_gaussian = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_gaussian.git", rev = "054cdf67c7a3476077f053b7b3bde7e1e2f71ae5" }
+molecular_qm_models = { git = "https://github.com/simstack/molecular_qm_models.git", rev = "1586ac903c461aa8ee7bba4e73a732a587da3dda" }
+molecular_qm_util = { git = "https://github.com/simstack/molecular_qm_util.git", rev = "3afa30d9a9270fba4fdefba9dfd028c276c2f0a3" }
+molecular_qm_gaussian = { git = "https://github.com/simstack/molecular_qm_gaussian.git", rev = "3cf214be9ba9a4466415936c54b9a2408b201745" }
 simstack = { git = "https://github.com/simstack/simstack.git", rev = "e866ae446c8f7a16dcce110f3ee284b9c1072814" }
 
 [tool.uv]
 override-dependencies = [
-    "molecular_qm_models @ git+ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_models.git@1586ac903c461aa8ee7bba4e73a732a587da3dda",
-    "molecular_qm_util @ git+ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_util.git@ee54a8f1db7d03217635873c94bd22b48319c912",
-    "molecular_qm_gaussian @ git+ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_gaussian.git@054cdf67c7a3476077f053b7b3bde7e1e2f71ae5",
+    "molecular_qm_models @ git+https://github.com/simstack/molecular_qm_models.git@1586ac903c461aa8ee7bba4e73a732a587da3dda",
+    "molecular_qm_util @ git+https://github.com/simstack/molecular_qm_util.git@3afa30d9a9270fba4fdefba9dfd028c276c2f0a3",
+    "molecular_qm_gaussian @ git+https://github.com/simstack/molecular_qm_gaussian.git@3cf214be9ba9a4466415936c54b9a2408b201745",
     "simstack @ git+https://github.com/simstack/simstack.git@e866ae446c8f7a16dcce110f3ee284b9c1072814",
     "rdkit==2025.9.5"
 ]

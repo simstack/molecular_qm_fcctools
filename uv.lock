@@ -4,9 +4,9 @@ requires-python = ">=3.12"
 
 [manifest]
 overrides = [
-    { name = "molecular-qm-gaussian", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_gaussian.git?rev=054cdf67c7a3476077f053b7b3bde7e1e2f71ae5" },
-    { name = "molecular-qm-models", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda" },
-    { name = "molecular-qm-util", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_util.git?rev=ee54a8f1db7d03217635873c94bd22b48319c912" },
+    { name = "molecular-qm-gaussian", git = "https://github.com/simstack/molecular_qm_gaussian.git?rev=3cf214be9ba9a4466415936c54b9a2408b201745" },
+    { name = "molecular-qm-models", git = "https://github.com/simstack/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda" },
+    { name = "molecular-qm-util", git = "https://github.com/simstack/molecular_qm_util.git?rev=3afa30d9a9270fba4fdefba9dfd028c276c2f0a3" },
     { name = "rdkit", specifier = "==2025.9.5" },
     { name = "simstack", git = "https://github.com/simstack/simstack.git?rev=e866ae446c8f7a16dcce110f3ee284b9c1072814" },
 ]
@@ -98,9 +98,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "molecular-qm-gaussian", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_gaussian.git?rev=054cdf67c7a3476077f053b7b3bde7e1e2f71ae5" },
-    { name = "molecular-qm-models", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda" },
-    { name = "molecular-qm-util", git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_util.git?rev=ee54a8f1db7d03217635873c94bd22b48319c912" },
+    { name = "molecular-qm-gaussian", git = "https://github.com/simstack/molecular_qm_gaussian.git?rev=3cf214be9ba9a4466415936c54b9a2408b201745" },
+    { name = "molecular-qm-models", git = "https://github.com/simstack/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda" },
+    { name = "molecular-qm-util", git = "https://github.com/simstack/molecular_qm_util.git?rev=3afa30d9a9270fba4fdefba9dfd028c276c2f0a3" },
     { name = "numpy" },
     { name = "scipy" },
     { name = "simstack", git = "https://github.com/simstack/simstack.git?rev=e866ae446c8f7a16dcce110f3ee284b9c1072814" },
@@ -109,7 +109,7 @@ requires-dist = [
 [[package]]
 name = "molecular-qm-gaussian"
 version = "0.1.0.dev1"
-source = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_gaussian.git?rev=054cdf67c7a3476077f053b7b3bde7e1e2f71ae5#054cdf67c7a3476077f053b7b3bde7e1e2f71ae5" }
+source = { git = "https://github.com/simstack/molecular_qm_gaussian.git?rev=3cf214be9ba9a4466415936c54b9a2408b201745#3cf214be9ba9a4466415936c54b9a2408b201745" }
 dependencies = [
     { name = "molecular-qm-models" },
     { name = "simstack" },
@@ -118,7 +118,7 @@ dependencies = [
 [[package]]
 name = "molecular-qm-models"
 version = "0.6.2.dev1+g1586ac903"
-source = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda#1586ac903c461aa8ee7bba4e73a732a587da3dda" }
+source = { git = "https://github.com/simstack/molecular_qm_models.git?rev=1586ac903c461aa8ee7bba4e73a732a587da3dda#1586ac903c461aa8ee7bba4e73a732a587da3dda" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "molecular-qm-util"
 version = "0.5.4.dev1+gee54a8f1d"
-source = { git = "ssh://git@gitlab.kit.edu/artem.buldin/molecular_qm_util.git?rev=ee54a8f1db7d03217635873c94bd22b48319c912#ee54a8f1db7d03217635873c94bd22b48319c912" }
+source = { git = "https://github.com/simstack/molecular_qm_util.git?rev=3afa30d9a9270fba4fdefba9dfd028c276c2f0a3#3afa30d9a9270fba4fdefba9dfd028c276c2f0a3" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "cirpy" },
